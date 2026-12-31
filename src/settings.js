@@ -96,7 +96,7 @@ const MODE_PANELS = {
       ),
       createRangeRow("最多数量", {
         min: 1,
-        max: 30,
+        max: 50,
         step: 1,
         value: cfg.maxCount,
         format: (v) => `${v}`,

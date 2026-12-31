@@ -34,7 +34,7 @@ export function sanitizeSettings(raw) {
       ...modes,
       cockroach: {
         enabled: rc.enabled !== undefined ? Boolean(rc.enabled) : DEFAULT_COCKROACH_SETTINGS.enabled,
-        maxCount: Math.round(clamp(rc.maxCount, 1, 30, DEFAULT_COCKROACH_SETTINGS.maxCount)),
+        maxCount: Math.round(clamp(rc.maxCount, 1, 50, DEFAULT_COCKROACH_SETTINGS.maxCount)),
         scale: Number(clamp(rc.scale, 0.5, 1.8, DEFAULT_COCKROACH_SETTINGS.scale).toFixed(2)),
         poopIntervalSec: Number(clamp(rc.poopIntervalSec, 2, 60, DEFAULT_COCKROACH_SETTINGS.poopIntervalSec).toFixed(1)),
         corpseLifetimeSec: Number(clamp(rc.corpseLifetimeSec, 1, 60, DEFAULT_COCKROACH_SETTINGS.corpseLifetimeSec).toFixed(1)),

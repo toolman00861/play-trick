@@ -57,15 +57,23 @@ async function init() {
   resizeCanvas();
   window.addEventListener("resize", resizeCanvas);
 
-  appSettings = await getSettings();
+  try {
+    appSettings = await getSettings();
+  } catch (err) {
+    console.error("getSettings failed:", err);
+  }
 
-  await onSettingsUpdated((next) => {
-    appSettings = next;
-  });
+  try {
+    await onSettingsUpdated((next) => {
+      appSettings = next;
+    });
 
-  await onClearMess(() => {
-    clearAllMess();
-  });
+    await onClearMess(() => {
+      clearAllMess();
+    });
+  } catch (err) {
+    console.error("event listen failed:", err);
+  }
 
   if (isTauriEnv()) {
     await onGlobalMouse((evt) => {

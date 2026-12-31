@@ -35,7 +35,7 @@ impl Default for CockroachSettings {
 
 impl CockroachSettings {
     pub fn sanitize(&mut self) {
-        self.max_count = self.max_count.clamp(1, 30);
+        self.max_count = self.max_count.clamp(1, 50);
         self.scale = self.scale.clamp(0.5, 1.8);
         self.poop_interval_sec = self.poop_interval_sec.clamp(2.0, 60.0);
         self.corpse_lifetime_sec = self.corpse_lifetime_sec.clamp(1.0, 60.0);

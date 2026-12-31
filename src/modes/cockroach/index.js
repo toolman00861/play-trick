@@ -61,7 +61,7 @@ export function createCockroachMode() {
   };
 
   function baseScale(width, height, userScale) {
-    const responsive = Math.max(0.32, Math.min(0.46, Math.min(width, height) / 1600));
+    const responsive = Math.max(0.16, Math.min(0.23, Math.min(width, height) / 3200));
     return responsive * userScale;
   }
 
@@ -121,13 +121,13 @@ export function createCockroachMode() {
     for (let i = 0; i < count; i++) {
       const spreadA = tailAngle + (Math.random() - 0.5) * 0.65;
       const spreadD = tailDist + (Math.random() - 0.3) * 14 * roach.scale;
-      const sizeBoost = Math.max(0.75, Math.min(1.4, cfg.scale));
+      const sizeBoost = Math.max(0.65, Math.min(1.4, cfg.scale));
       poops.push({
         x: roach.x + Math.cos(spreadA) * spreadD,
         y: roach.y + Math.sin(spreadA) * spreadD,
         angle: Math.random() * Math.PI,
-        rx: (1.9 + Math.random() * 1.35) * sizeBoost,
-        ry: (0.95 + Math.random() * 0.55) * sizeBoost,
+        rx: (1.45 + Math.random() * 0.95) * sizeBoost,
+        ry: (0.75 + Math.random() * 0.42) * sizeBoost,
         age: 0,
         lifetime: cfg.poopLifetimeSec * (0.9 + Math.random() * 0.2),
       });
@@ -184,7 +184,7 @@ export function createCockroachMode() {
 
       for (let i = roaches.length - 1; i >= 0; i--) {
         const r = roaches[i];
-        const hitRadius = Math.max(28, 128 * r.scale);
+        const hitRadius = Math.max(24, 145 * r.scale);
         const dist = Math.hypot(r.x - x, r.y - y);
         if (dist <= hitRadius && dist < bestDist) {
           bestDist = dist;
