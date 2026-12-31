@@ -1,0 +1,824 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>逼真美洲大蠊互动模拟</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    * {
+      box-sizing: border-box;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background-color: #efebe3;
+      font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang SC", "Microsoft YaHei", sans-serif;
+    }
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      touch-action: none;
+    }
+  </style>
+</head>
+<body>
+  <!-- 全屏交互画布 -->
+  <canvas id="roachCanvas"></canvas>
+
+  <!-- 极简半透明交互提示与模式切换按钮 -->
+  <div class="fixed bottom-4 left-4 right-4 sm:left-6 sm:right-6 flex items-center justify-between pointer-events-none z-10">
+    <div id="hintText" class="px-3.5 py-2 rounded-full bg-stone-900/5 backdrop-blur-sm border border-stone-900/10 text-stone-600 text-xs sm:text-sm tracking-wide transition-opacity duration-300">
+      移动鼠标靠近或点击，看看它的反应
+    </div>
+
+    <button
+      id="modeToggleBtn"
+      type="button"
+      class="pointer-events-auto px-4 py-2 rounded-full bg-white/75 hover:bg-white/95 active:scale-95 backdrop-blur-md border border-stone-300/80 shadow-sm text-stone-700 text-xs sm:text-sm font-medium transition-all duration-200 flex items-center gap-2 cursor-pointer"
+    >
+      <span id="modeDot" class="w-2 h-2 rounded-full bg-amber-600"></span>
+      <span id="modeLabel">切换至：原地展示</span>
+    </button>
+  </div>
+
+  <script>
+    /**
+     * 逼真美洲大蠊 (Periplaneta americana) 互动模拟
+     * 包含：多层渐变油亮外壳、前胸背板双斑、半透明带脉络复翅、带倒刺六足、
+     * 昆虫三角步态 (Tripod Gait)、自主探索/停顿行为、鼠标/触控受惊逃窜及翅振。
+     */
+
+    const canvas = document.getElementById("roachCanvas");
+    const ctx = canvas.getContext("2d");
+    const modeToggleBtn = document.getElementById("modeToggleBtn");
+    const modeLabel = document.getElementById("modeLabel");
+    const modeDot = document.getElementById("modeDot");
+    const hintText = document.getElementById("hintText");
+
+    let width = window.innerWidth;
+    let height = window.innerHeight;
+    let dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+    // 指针（鼠标/触控）状态
+    const pointer = {
+      x: -9999,
+      y: -9999,
+      active: false,
+      lastMoveTime: 0
+    };
+
+    // 蟑螂核心状态
+    const roach = {
+      mode: "roam", // "roam" (自由爬行) | "inspect" (原地展示)
+      x: width / 2,
+      y: height / 2,
+      angle: -Math.PI / 4,       // 当前朝向（弧度，0 表示朝右，-PI/2 表示朝上）
+      targetAngle: -Math.PI / 4,
+      speed: 0,                  // 当前移动速度 (px/s)
+      targetSpeed: 0,
+      scale: 0.48,               // 当前缩放比例
+      targetScale: 0.48,
+
+      // 步态与动画相位
+      gaitPhase: 0,              // 三角步态相位
+      antennaPhase: 0,           // 触角抖动相位
+      wingFlutter: 0,            // 受惊时的轻微翅振强度 (0 ~ 1)
+      panicTimer: 0,             // 受惊逃窜剩余时间 (秒)
+
+      // 自主行为状态机 ("pause" | "explore" | "burst")
+      aiState: "explore",
+      aiTimer: 1.5,
+      turnSpeed: 5.5
+    };
+
+    /**
+     * 初始化/调整画布尺寸以适配高分屏
+     */
+    function resizeCanvas() {
+      width = window.innerWidth;
+      height = window.innerHeight;
+      dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+      canvas.width = Math.floor(width * dpr);
+      canvas.height = Math.floor(height * dpr);
+      canvas.style.width = width + "px";
+      canvas.style.height = height + "px";
+
+      // 确保蟑螂不会在窗口缩放后跑出画面
+      const margin = 60;
+      roach.x = Math.max(margin, Math.min(width - margin, roach.x));
+      roach.y = Math.max(margin, Math.min(height - margin, roach.y));
+    }
+
+    /**
+     * 计算两个角度之间的最短差值 (-PI ~ PI)
+     */
+    function shortestAngleDiff(from, to) {
+      let diff = (to - from + Math.PI) % (Math.PI * 2);
+      if (diff < 0) diff += Math.PI * 2;
+      return diff - Math.PI;
+    }
+
+    /**
+     * 三次贝塞尔曲线插值
+     */
+    function cubicBezier(t, p0, p1, p2, p3) {
+      const u = 1 - t;
+      return (
+        u * u * u * p0 +
+        3 * u * u * t * p1 +
+        3 * u * t * t * p2 +
+        t * t * t * p3
+      );
+    }
+
+    /**
+     * 绘制柔和的暖米白色瓷砖地板背景
+     */
+    function drawFloorSurface() {
+      // 柔和的径向光照背景
+      const bgGrad = ctx.createRadialGradient(
+        width * 0.5, height * 0.45, Math.min(width, height) * 0.05,
+        width * 0.5, height * 0.5, Math.max(width, height) * 0.85
+      );
+      bgGrad.addColorStop(0, "#f6f3ec");
+      bgGrad.addColorStop(0.65, "#ece7dc");
+      bgGrad.addColorStop(1, "#dfd8ca");
+
+      ctx.fillStyle = bgGrad;
+      ctx.fillRect(0, 0, width, height);
+
+      // 极淡的瓷砖拼缝网格
+      const tileSize = Math.max(120, Math.min(width, height) * 0.22);
+      ctx.save();
+      ctx.strokeStyle = "rgba(130, 118, 102, 0.09)";
+      ctx.lineWidth = 1;
+
+      ctx.beginPath();
+      for (let x = tileSize; x < width; x += tileSize) {
+        ctx.moveTo(x, 0);
+        ctx.lineTo(x, height);
+      }
+      for (let y = tileSize; y < height; y += tileSize) {
+        ctx.moveTo(0, y);
+        ctx.lineTo(width, y);
+      }
+      ctx.stroke();
+
+      // 瓷砖边缘微弱高光
+      ctx.strokeStyle = "rgba(255, 255, 255, 0.35)";
+      ctx.beginPath();
+      for (let x = tileSize + 1; x < width; x += tileSize) {
+        ctx.moveTo(x, 0);
+        ctx.lineTo(x, height);
+      }
+      for (let y = tileSize + 1; y < height; y += tileSize) {
+        ctx.moveTo(0, y);
+        ctx.lineTo(width, y);
+      }
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    /**
+     * 绘制单条带关节、胫节倒刺与末端爪子的足
+     */
+    function drawSpinyLeg(points, widths, side) {
+      ctx.save();
+      ctx.lineCap = "round";
+      ctx.lineJoin = "round";
+
+      for (let i = 0; i < points.length - 1; i++) {
+        const p1 = points[i];
+        const p2 = points[i + 1];
+
+        const grad = ctx.createLinearGradient(p1.x, p1.y, p2.x, p2.y);
+        grad.addColorStop(0, "#4a1c0a");
+        grad.addColorStop(0.5, "#7e3315");
+        grad.addColorStop(1, "#381205");
+
+        ctx.strokeStyle = grad;
+        ctx.lineWidth = widths[i];
+        ctx.beginPath();
+        ctx.moveTo(p1.x, p1.y);
+        ctx.lineTo(p2.x, p2.y);
+        ctx.stroke();
+
+        // 在胫节（第 2 段）绘制细小深色倒刺
+        if (i === 1) {
+          const dx = p2.x - p1.x;
+          const dy = p2.y - p1.y;
+          const angle = Math.atan2(dy, dx);
+          const spineCount = 6;
+
+          ctx.strokeStyle = "#321005";
+          ctx.lineWidth = 1.25;
+          for (let s = 1; s <= spineCount; s++) {
+            const t = s / (spineCount + 1);
+            const sx = p1.x + dx * t;
+            const sy = p1.y + dy * t;
+            const spineLen = 5.5 + (s % 2) * 3.2;
+            const spineAngle = angle + side * 0.65;
+
+            ctx.beginPath();
+            ctx.moveTo(sx, sy);
+            ctx.lineTo(
+              sx + Math.cos(spineAngle) * spineLen,
+              sy + Math.sin(spineAngle) * spineLen
+            );
+            ctx.stroke();
+          }
+        }
+      }
+
+      // 末端一对微小跗爪
+      const last = points[points.length - 1];
+      const prev = points[points.length - 2];
+      const endAngle = Math.atan2(last.y - prev.y, last.x - prev.x);
+      ctx.strokeStyle = "#260b03";
+      ctx.lineWidth = 1.1;
+      for (const offset of [-0.45, 0.45]) {
+        ctx.beginPath();
+        ctx.moveTo(last.x, last.y);
+        ctx.lineTo(
+          last.x + Math.cos(endAngle + offset) * 6,
+          last.y + Math.sin(endAngle + offset) * 6
+        );
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    /**
+     * 绘制六条腿（实现真实昆虫三角步态 Tripod Gait）
+     * 三角步态：左前 + 右中 + 左后 为一组，右前 + 左中 + 右后 为另一组，相位差 180° (PI)
+     */
+    function drawAllLegs(gaitPhase, speedFactor, idleWiggle) {
+      // 步幅随速度增大而增强
+      const stride = Math.min(1, speedFactor) * 26;
+      const idleAmt = (1 - Math.min(1, speedFactor)) * 3.5;
+
+      for (const side of [-1, 1]) {
+        // 前足：左侧属于 A 组 (0)，右侧属于 B 组 (PI)
+        const frontPhase = gaitPhase + (side === -1 ? 0 : Math.PI);
+        const frontSwing = Math.sin(frontPhase) * stride + Math.sin(idleWiggle + side) * idleAmt;
+        const frontLift = Math.max(0, Math.cos(frontPhase)) * stride * 0.25;
+
+        drawSpinyLeg(
+          [
+            { x: side * 18, y: -52 },
+            { x: side * (50 + frontLift * 0.3), y: -76 + frontSwing * 0.45 },
+            { x: side * (80 + frontLift * 0.5), y: -112 + frontSwing * 0.85 },
+            { x: side * (100 + frontLift * 0.4), y: -145 + frontSwing * 1.15 }
+          ],
+          [7.5, 4.5, 2.2],
+          side
+        );
+
+        // 中足：左侧属于 B 组 (PI)，右侧属于 A 组 (0)
+        const midPhase = gaitPhase + (side === -1 ? Math.PI : 0);
+        const midSwing = Math.sin(midPhase) * stride + Math.sin(idleWiggle * 0.9 - side) * idleAmt;
+        const midLift = Math.max(0, Math.cos(midPhase)) * stride * 0.25;
+
+        drawSpinyLeg(
+          [
+            { x: side * 24, y: -8 },
+            { x: side * (72 + midLift * 0.3), y: -14 + midSwing * 0.45 },
+            { x: side * (114 + midLift * 0.5), y: 24 + midSwing * 0.9 },
+            { x: side * (142 + midLift * 0.4), y: 58 + midSwing * 1.2 }
+          ],
+          [8.5, 5.0, 2.4],
+          side
+        );
+
+        // 后足：左侧属于 A 组 (0)，右侧属于 B 组 (PI)
+        const rearPhase = gaitPhase + (side === -1 ? 0 : Math.PI);
+        const rearSwing = Math.sin(rearPhase) * (stride * 1.15) + Math.sin(idleWiggle * 0.8 + side * 2) * idleAmt;
+        const rearLift = Math.max(0, Math.cos(rearPhase)) * stride * 0.28;
+
+        drawSpinyLeg(
+          [
+            { x: side * 24, y: 42 },
+            { x: side * (76 + rearLift * 0.3), y: 66 + rearSwing * 0.4 },
+            { x: side * (112 + rearLift * 0.5), y: 142 + rearSwing * 0.85 },
+            { x: side * (134 + rearLift * 0.4), y: 208 + rearSwing * 1.15 }
+          ],
+          [9.5, 5.4, 2.5],
+          side
+        );
+      }
+    }
+
+    /**
+     * 绘制腹末一对分节尾须 (Cerci)
+     */
+    function drawCerci(time) {
+      const twitch = Math.sin(time * 0.012) * 1.8;
+      for (const side of [-1, 1]) {
+        ctx.save();
+        ctx.fillStyle = "#481909";
+        ctx.beginPath();
+        ctx.moveTo(side * 9, 148);
+        ctx.quadraticCurveTo(side * 24, 168, side * 34 + twitch * side, 188);
+        ctx.quadraticCurveTo(side * 16, 175, side * 4, 152);
+        ctx.closePath();
+        ctx.fill();
+
+        // 尾须细微节纹
+        ctx.strokeStyle = "rgba(25, 8, 2, 0.45)";
+        ctx.lineWidth = 0.8;
+        for (let k = 1; k <= 4; k++) {
+          const t = k / 5;
+          const cx = side * (9 + t * 20);
+          const cy = 152 + t * 30;
+          ctx.beginPath();
+          ctx.moveTo(cx - side * 3, cy - 1);
+          ctx.lineTo(cx + side * 3, cy + 2);
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
+    }
+
+    /**
+     * 绘制腹部、半透明带脉络复翅与地面柔和投影
+     */
+    function drawBodyAndWings(wingFlutter, time) {
+      // 1. 地面柔和投影
+      ctx.save();
+      ctx.fillStyle = "rgba(28, 14, 5, 0.24)";
+      ctx.filter = "blur(12px)";
+      ctx.beginPath();
+      ctx.ellipse(8, 26, 56, 144, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+
+      // 2. 腹部底层轮廓（红褐色几丁质渐变）
+      const bodyGrad = ctx.createRadialGradient(-10, 10, 10, 0, 30, 152);
+      bodyGrad.addColorStop(0, "#943b13");
+      bodyGrad.addColorStop(0.55, "#5e1f08");
+      bodyGrad.addColorStop(1, "#270a02");
+
+      ctx.fillStyle = bodyGrad;
+      ctx.beginPath();
+      ctx.moveTo(0, -64);
+      ctx.bezierCurveTo(48, -56, 62, 16, 46, 108);
+      ctx.bezierCurveTo(36, 154, 14, 166, 0, 166);
+      ctx.bezierCurveTo(-14, 166, -36, 154, -46, 108);
+      ctx.bezierCurveTo(-62, 16, -48, -56, 0, -64);
+      ctx.closePath();
+      ctx.fill();
+
+      // 3. 左右半透明叠加复翅 (Tegmina) - 支持受惊时轻微张开抖动
+      const flutterAngle = wingFlutter > 0.01
+        ? (0.12 + Math.sin(time * 0.085) * 0.07) * wingFlutter
+        : 0;
+
+      for (const side of [-1, 1]) {
+        ctx.save();
+        ctx.translate(side * 2, -46);
+        ctx.rotate(-side * flutterAngle);
+        ctx.translate(-side * 2, 46);
+
+        const wingGrad = ctx.createLinearGradient(side * 10, -45, side * 35, 162);
+        wingGrad.addColorStop(0, "rgba(136, 50, 16, 0.86)");
+        wingGrad.addColorStop(0.58, "rgba(92, 30, 10, 0.78)");
+        wingGrad.addColorStop(1, "rgba(65, 22, 8, 0.56)");
+
+        ctx.fillStyle = wingGrad;
+        ctx.beginPath();
+        ctx.moveTo(side * 2, -46);
+        ctx.bezierCurveTo(side * 46, -40, side * 60, 26, side * 44, 118);
+        ctx.bezierCurveTo(side * 34, 162, side * 12, 174, -side * 6, 162);
+        ctx.bezierCurveTo(-side * 12, 120, -side * 6, 20, side * 2, -46);
+        ctx.closePath();
+        ctx.fill();
+
+        // 精细翅脉纹路
+        ctx.strokeStyle = "rgba(40, 12, 4, 0.36)";
+        ctx.lineWidth = 1;
+        for (let v = 0; v < 7; v++) {
+          ctx.beginPath();
+          ctx.moveTo(side * (6 + v * 3), -36 + v * 6);
+          ctx.quadraticCurveTo(
+            side * (24 + v * 5),
+            40 + v * 12,
+            side * (10 + v * 5),
+            148 - v * 6
+          );
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
+
+      // 4. 背部油亮几丁质高光
+      const shineGrad = ctx.createLinearGradient(-22, -30, 14, 90);
+      shineGrad.addColorStop(0, "rgba(255, 232, 204, 0.38)");
+      shineGrad.addColorStop(0.45, "rgba(255, 212, 172, 0.09)");
+      shineGrad.addColorStop(1, "rgba(255, 255, 255, 0)");
+
+      ctx.fillStyle = shineGrad;
+      ctx.beginPath();
+      ctx.ellipse(-14, 24, 16, 78, -0.08, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    /**
+     * 绘制前胸背板 (Pronotum)：淡黄琥珀外圈 + 深红褐双斑 + 高光
+     */
+    function drawPronotum() {
+      // 外圈淡黄琥珀色边缘
+      const outerGrad = ctx.createRadialGradient(-6, -86, 6, 0, -80, 48);
+      outerGrad.addColorStop(0, "#dca048");
+      outerGrad.addColorStop(0.62, "#9e4d15");
+      outerGrad.addColorStop(1, "#3b1405");
+
+      ctx.fillStyle = outerGrad;
+      ctx.beginPath();
+      ctx.moveTo(0, -116);
+      ctx.bezierCurveTo(34, -116, 52, -88, 44, -56);
+      ctx.bezierCurveTo(34, -40, -34, -40, -44, -56);
+      ctx.bezierCurveTo(-52, -88, -34, -116, 0, -116);
+      ctx.closePath();
+      ctx.fill();
+
+      // 中央深红褐色双叶斑纹
+      const innerGrad = ctx.createRadialGradient(0, -84, 4, 0, -80, 32);
+      innerGrad.addColorStop(0, "#5e1f08");
+      innerGrad.addColorStop(1, "#2a0b03");
+
+      ctx.fillStyle = innerGrad;
+      ctx.beginPath();
+      ctx.moveTo(0, -102);
+      ctx.bezierCurveTo(22, -106, 34, -84, 26, -64);
+      ctx.bezierCurveTo(16, -54, 4, -58, 0, -64);
+      ctx.bezierCurveTo(-4, -58, -16, -54, -26, -64);
+      ctx.bezierCurveTo(-34, -84, -22, -106, 0, -102);
+      ctx.closePath();
+      ctx.fill();
+
+      // 前胸背板油亮反光点
+      ctx.fillStyle = "rgba(255, 240, 218, 0.38)";
+      ctx.beginPath();
+      ctx.ellipse(-12, -92, 11, 6, -0.35, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    /**
+     * 绘制头部、复眼以及不断探测抖动的细长渐变触角
+     */
+    function drawHeadAndAntennae(antennaPhase, speedFactor) {
+      // 头部轮廓
+      ctx.fillStyle = "#2b0d04";
+      ctx.beginPath();
+      ctx.ellipse(0, -118, 15, 11, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      // 黑色复眼
+      for (const side of [-1, 1]) {
+        ctx.fillStyle = "#110502";
+        ctx.beginPath();
+        ctx.ellipse(side * 12, -118, 4.5, 6.5, side * 0.2, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // 两根细长且持续探测摆动的触角
+      // 跑动越快，触角向后略微收拢且高频抖动
+      const speedSweep = Math.min(1, speedFactor) * 28;
+      for (const side of [-1, 1]) {
+        const sway1 = Math.sin(antennaPhase * 1.3 + side * 1.2) * 16 + Math.sin(antennaPhase * 3.7 + side) * 6;
+        const sway2 = Math.cos(antennaPhase * 1.0 + side * 2.1) * 24 + Math.cos(antennaPhase * 2.9) * 8;
+
+        ctx.save();
+        ctx.lineCap = "round";
+
+        const startX = side * 6;
+        const startY = -124;
+        const cp1X = side * (52 + speedSweep * 0.4) + sway1 * 0.4;
+        const cp1Y = -195 + speedSweep * 0.5;
+        const cp2X = side * (145 + speedSweep * 0.8) + sway1;
+        const cp2Y = -238 + sway2 * 0.5 + speedSweep * 1.1;
+        const endX = side * (228 + speedSweep * 0.6) + sway2;
+        const endY = -188 + sway1 + speedSweep * 1.8;
+
+        const segments = 24;
+        for (let i = 0; i < segments; i++) {
+          const t1 = i / segments;
+          const t2 = (i + 1) / segments;
+
+          const x1 = cubicBezier(t1, startX, cp1X, cp2X, endX);
+          const y1 = cubicBezier(t1, startY, cp1Y, cp2Y, endY);
+          const x2 = cubicBezier(t2, startX, cp1X, cp2X, endX);
+          const y2 = cubicBezier(t2, startY, cp1Y, cp2Y, endY);
+
+          ctx.strokeStyle = i < 8 ? "#4e1e0b" : "#7c3618";
+          ctx.lineWidth = Math.max(0.55, 3.2 * (1 - t1 * 0.83));
+          ctx.beginPath();
+          ctx.moveTo(x1, y1);
+          ctx.lineTo(x2, y2);
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
+    }
+
+    /**
+     * 更新蟑螂的自主行为、逃跑逻辑与物理运动
+     */
+    function updateRoach(dt, now) {
+      // 触角始终保持高频轻微探测
+      const speedNorm = roach.speed / 380;
+      roach.antennaPhase += dt * (4.2 + speedNorm * 6.5);
+
+      // 翅振衰减
+      if (roach.wingFlutter > 0) {
+        roach.wingFlutter = Math.max(0, roach.wingFlutter - dt * 2.4);
+      }
+
+      // 模式 2：原地展示模式（居中放大，缓慢摆动触角与足部）
+      if (roach.mode === "inspect") {
+        const inspectScale = Math.min(width, height) / 640;
+        roach.targetScale = Math.max(0.55, Math.min(1.05, inspectScale));
+        roach.scale += (roach.targetScale - roach.scale) * Math.min(1, dt * 6);
+
+        // 平滑回到屏幕中央偏下一点（给长触角留出空间）
+        const cx = width * 0.5;
+        const cy = height * 0.54;
+        roach.x += (cx - roach.x) * Math.min(1, dt * 5);
+        roach.y += (cy - roach.y) * Math.min(1, dt * 5);
+
+        // 平滑转向朝上 (-PI / 2)
+        const diff = shortestAngleDiff(roach.angle, -Math.PI / 2);
+        roach.angle += diff * Math.min(1, dt * 6);
+        roach.speed *= Math.max(0, 1 - dt * 8);
+        return;
+      }
+
+      // 模式 1：自由爬行模式
+      const roamScale = Math.max(0.36, Math.min(0.52, Math.min(width, height) / 1450));
+      roach.targetScale = roamScale;
+      roach.scale += (roach.targetScale - roach.scale) * Math.min(1, dt * 6);
+
+      // 1. 检测鼠标/触控接近，触发受惊逃窜
+      const pointerRecent = pointer.active && (now - pointer.lastMoveTime < 2500);
+      if (pointerRecent) {
+        const dx = roach.x - pointer.x;
+        const dy = roach.y - pointer.y;
+        const dist = Math.hypot(dx, dy);
+        const fearRadius = Math.max(130, 260 * roach.scale);
+
+        if (dist < fearRadius) {
+          // 背离指针方向逃跑，加入一点随机抖动避免死板直线
+          const fleeAngle = Math.atan2(dy, dx) + (Math.random() - 0.5) * 0.35;
+          roach.targetAngle = fleeAngle;
+          roach.targetSpeed = 480 + (1 - dist / fearRadius) * 260;
+          roach.turnSpeed = 16;
+          roach.panicTimer = Math.max(roach.panicTimer, 0.55);
+        }
+      }
+
+      // 2. 受惊计时器 vs 自主状态机
+      if (roach.panicTimer > 0) {
+        roach.panicTimer -= dt;
+        if (roach.panicTimer <= 0) {
+          // 逃跑结束后短暂停顿观察
+          roach.aiState = "pause";
+          roach.aiTimer = 0.5 + Math.random() * 1.0;
+          roach.targetSpeed = 0;
+        }
+      } else {
+        roach.aiTimer -= dt;
+        if (roach.aiTimer <= 0) {
+          const r = Math.random();
+          if (roach.aiState === "pause") {
+            if (r < 0.65) {
+              // 缓慢探索
+              roach.aiState = "explore";
+              roach.aiTimer = 1.2 + Math.random() * 2.2;
+              roach.targetSpeed = 95 + Math.random() * 85;
+              roach.targetAngle = roach.angle + (Math.random() - 0.5) * 1.8;
+              roach.turnSpeed = 5.5;
+            } else {
+              // 突然短距冲刺
+              roach.aiState = "burst";
+              roach.aiTimer = 0.45 + Math.random() * 0.65;
+              roach.targetSpeed = 340 + Math.random() * 160;
+              roach.targetAngle = roach.angle + (Math.random() - 0.5) * 1.4;
+              roach.turnSpeed = 10;
+            }
+          } else {
+            if (r < 0.52) {
+              // 停顿并用触角探测
+              roach.aiState = "pause";
+              roach.aiTimer = 0.6 + Math.random() * 1.6;
+              roach.targetSpeed = 0;
+            } else if (r < 0.85) {
+              // 换个方向继续探索
+              roach.aiState = "explore";
+              roach.aiTimer = 1.0 + Math.random() * 2.0;
+              roach.targetSpeed = 100 + Math.random() * 90;
+              roach.targetAngle = roach.angle + (Math.random() - 0.5) * 1.6;
+              roach.turnSpeed = 5.5;
+            } else {
+              // 突然加速冲一段
+              roach.aiState = "burst";
+              roach.aiTimer = 0.4 + Math.random() * 0.6;
+              roach.targetSpeed = 360 + Math.random() * 140;
+              roach.targetAngle = roach.angle + (Math.random() - 0.5) * 1.2;
+              roach.turnSpeed = 9.5;
+            }
+          }
+        } else if (roach.aiState === "explore") {
+          // 探索时轻微自然摆动路线
+          roach.targetAngle += Math.sin(now * 0.003) * 0.45 * dt;
+        }
+      }
+
+      // 3. 边缘平滑避让（防止撞墙或卡在角落）
+      const edgeMargin = 85;
+      let steerX = 0;
+      let steerY = 0;
+      if (roach.x < edgeMargin) steerX += (edgeMargin - roach.x) / edgeMargin;
+      if (roach.x > width - edgeMargin) steerX -= (roach.x - (width - edgeMargin)) / edgeMargin;
+      if (roach.y < edgeMargin) steerY += (edgeMargin - roach.y) / edgeMargin;
+      if (roach.y > height - edgeMargin) steerY -= (roach.y - (height - edgeMargin)) / edgeMargin;
+
+      if (steerX !== 0 || steerY !== 0) {
+        const safeAngle = Math.atan2(steerY, steerX);
+        const edgeDiff = shortestAngleDiff(roach.targetAngle, safeAngle);
+        roach.targetAngle += edgeDiff * Math.min(1, dt * 8);
+        roach.turnSpeed = Math.max(roach.turnSpeed, 11);
+      }
+
+      // 4. 平滑更新朝向、速度与位置
+      const angleDiff = shortestAngleDiff(roach.angle, roach.targetAngle);
+      roach.angle += angleDiff * Math.min(1, dt * roach.turnSpeed);
+
+      const accel = roach.targetSpeed > roach.speed ? 12 : 7;
+      roach.speed += (roach.targetSpeed - roach.speed) * Math.min(1, dt * accel);
+
+      roach.x += Math.cos(roach.angle) * roach.speed * dt;
+      roach.y += Math.sin(roach.angle) * roach.speed * dt;
+
+      // 硬边界兜底
+      const hardMargin = 28;
+      roach.x = Math.max(hardMargin, Math.min(width - hardMargin, roach.x));
+      roach.y = Math.max(hardMargin, Math.min(height - hardMargin, roach.y));
+
+      // 5. 同步推进三角步态相位（速度越快，六条腿倒腾越快）
+      if (roach.speed > 4) {
+        roach.gaitPhase += dt * (roach.speed * 0.145);
+      }
+    }
+
+    /**
+     * 触发点击/轻触后的惊吓极速逃窜与短暂翅振
+     */
+    function triggerPanicBurst(clickX, clickY) {
+      if (roach.mode !== "roam") return;
+
+      const dx = roach.x - clickX;
+      const dy = roach.y - clickY;
+      const dist = Math.hypot(dx, dy);
+
+      // 点击在蟑螂附近（或任意位置距离较近时）触发强烈反应
+      if (dist < 280) {
+        const fleeAngle = dist > 5
+          ? Math.atan2(dy, dx) + (Math.random() - 0.5) * 0.45
+          : Math.random() * Math.PI * 2;
+        roach.targetAngle = fleeAngle;
+        roach.targetSpeed = 760;
+        roach.speed = Math.max(roach.speed, 460);
+        roach.turnSpeed = 20;
+        roach.panicTimer = 0.85;
+        roach.wingFlutter = 1.0; // 触发短暂翅振
+      }
+    }
+
+    /**
+     * 绘制整只蟑螂
+     */
+    function drawRoach(time) {
+      ctx.save();
+      ctx.translate(roach.x, roach.y);
+      // 绘制坐标系中，蟑螂头部朝向 -Y（上方），因此旋转 angle + PI/2 对齐运动方向
+      ctx.rotate(roach.angle + Math.PI / 2);
+      ctx.scale(roach.scale, roach.scale);
+
+      const speedFactor = Math.min(1, roach.speed / 260);
+      const idleWiggle = time * 0.004;
+
+      drawAllLegs(roach.gaitPhase, speedFactor, idleWiggle);
+      drawCerci(time);
+      drawBodyAndWings(roach.wingFlutter, time);
+      drawPronotum();
+      drawHeadAndAntennae(roach.antennaPhase, speedFactor);
+
+      ctx.restore();
+    }
+
+    /**
+     * 主渲染循环
+     */
+    let lastTime = performance.now();
+    function animate(now) {
+      const dt = Math.min(0.05, (now - lastTime) / 1000);
+      lastTime = now;
+
+      updateRoach(dt, now);
+
+      ctx.save();
+      ctx.scale(dpr, dpr);
+      drawFloorSurface();
+      drawRoach(now);
+      ctx.restore();
+
+      requestAnimationFrame(animate);
+    }
+
+    // --- 事件绑定 ---
+    window.addEventListener("resize", resizeCanvas);
+
+    // 鼠标移动与点击
+    window.addEventListener("mousemove", (e) => {
+      pointer.x = e.clientX;
+      pointer.y = e.clientY;
+      pointer.active = true;
+      pointer.lastMoveTime = performance.now();
+    });
+
+    window.addEventListener("mouseleave", () => {
+      pointer.active = false;
+    });
+
+    canvas.addEventListener("mousedown", (e) => {
+      pointer.x = e.clientX;
+      pointer.y = e.clientY;
+      pointer.active = true;
+      pointer.lastMoveTime = performance.now();
+      triggerPanicBurst(e.clientX, e.clientY);
+    });
+
+    // 移动端触控支持
+    canvas.addEventListener("touchstart", (e) => {
+      if (e.touches.length > 0) {
+        const t = e.touches[0];
+        pointer.x = t.clientX;
+        pointer.y = t.clientY;
+        pointer.active = true;
+        pointer.lastMoveTime = performance.now();
+        triggerPanicBurst(t.clientX, t.clientY);
+      }
+    }, { passive: true });
+
+    canvas.addEventListener("touchmove", (e) => {
+      if (e.touches.length > 0) {
+        const t = e.touches[0];
+        pointer.x = t.clientX;
+        pointer.y = t.clientY;
+        pointer.active = true;
+        pointer.lastMoveTime = performance.now();
+      }
+    }, { passive: true });
+
+    canvas.addEventListener("touchend", () => {
+      pointer.active = false;
+    });
+
+    // 模式切换按钮：自由爬行 <-> 原地展示
+    modeToggleBtn.addEventListener("click", () => {
+      if (roach.mode === "roam") {
+        roach.mode = "inspect";
+        modeLabel.textContent = "切换至：自由爬行";
+        modeDot.className = "w-2 h-2 rounded-full bg-emerald-600";
+        hintText.textContent = "原地展示模式：可近距离观察外壳光泽、翅脉与触角";
+      } else {
+        roach.mode = "roam";
+        roach.aiState = "burst";
+        roach.aiTimer = 0.6;
+        roach.targetSpeed = 320;
+        roach.targetAngle = Math.random() * Math.PI * 2;
+        modeLabel.textContent = "切换至：原地展示";
+        modeDot.className = "w-2 h-2 rounded-full bg-amber-600";
+        hintText.textContent = "移动鼠标靠近或点击，看看它的反应";
+      }
+    });
+
+    // 页面加载完成后启动动画
+    window.onload = function () {
+      resizeCanvas();
+      roach.x = width * 0.5;
+      roach.y = height * 0.5;
+      lastTime = performance.now();
+      requestAnimationFrame(animate);
+    };
+  </script>
+</body>
+</html>

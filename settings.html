@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Play Trick</title>
+  <link rel="stylesheet" href="/src/settings.css" />
+</head>
+<body>
+  <div class="app">
+    <nav id="modeTabs" class="tabs"></nav>
+    <main id="panelHost" class="panel"></main>
+    <footer class="footer">
+      <div class="footer-toggles">
+        <label class="inline-toggle">
+          <input id="pauseToggle" type="checkbox" />
+          <span>暂停</span>
+        </label>
+        <label id="autostartWrap" class="inline-toggle">
+          <input id="autostartToggle" type="checkbox" />
+          <span>开机自启</span>
+        </label>
+      </div>
+      <button id="clearBtn" class="btn" type="button">一键清理</button>
+    </footer>
+  </div>
+  <script type="module" src="/src/settings.js"></script>
+</body>
+</html>
