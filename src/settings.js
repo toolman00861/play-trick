@@ -1,3 +1,5 @@
+import { getVersion } from "@tauri-apps/api/app";
+import pkg from "../package.json";
 import {
   clearMess,
   getAutostart,
@@ -16,6 +18,7 @@ const pauseToggle = document.getElementById("pauseToggle");
 const autostartToggle = document.getElementById("autostartToggle");
 const autostartWrap = document.getElementById("autostartWrap");
 const clearBtn = document.getElementById("clearBtn");
+const contactInfo = document.getElementById("contactInfo");
 
 let currentSettings = structuredClone(DEFAULT_APP_SETTINGS);
 let activeModeId = MODE_REGISTRY[0].id;
@@ -194,11 +197,18 @@ async function init() {
   syncFooter();
 
   if (isTauriEnv()) {
+    try {
+      const ver = await getVersion();
+      contactInfo.textContent = `v${ver} · 微信：toolman2004`;
+    } catch {
+      contactInfo.textContent = `v${pkg.version} · 微信：toolman2004`;
+    }
     autostartToggle.checked = await getAutostart();
     autostartToggle.addEventListener("change", async () => {
       autostartToggle.checked = await setAutostart(autostartToggle.checked);
     });
   } else {
+    contactInfo.textContent = `v${pkg.version} · 微信：toolman2004`;
     autostartWrap.style.display = "none";
   }
 

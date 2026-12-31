@@ -86,6 +86,7 @@ npm run tauri -- build
 - NSIS 安装包：`src-tauri/target/release/bundle/nsis/`
 - MSI 安装包：`src-tauri/target/release/bundle/msi/`
 
-## 联系方式
+## 信息与联系
 
+- 版本：`v0.1.0`
 - 微信：`toolman2004`
