@@ -1,5 +1,5 @@
 import { playSquashSound } from "../../audio.js";
-import { drawLiveRoach, drawPoopPellet, drawSquashedCorpse } from "./renderer.js";
+import { drawLiveRoach, drawSquashedCorpse } from "./renderer.js";
 
 function shortestAngleDiff(from, to) {
   let diff = (to - from + Math.PI) % (Math.PI * 2);
@@ -50,7 +50,6 @@ function createSquashGeometry() {
 export function createCockroachMode() {
   const roaches = [];
   const corpses = [];
-  const poops = [];
   let spawnCooldown = 0.4;
 
   const pointer = {
@@ -112,7 +111,7 @@ export function createCockroachMode() {
     });
   }
 
-  function dropPoop(roach, cfg) {
+  function dropPoop(roach, cfg, world) {
     const count = 1 + (Math.random() < 0.45 ? 1 : 0) + (Math.random() < 0.16 ? 1 : 0);
     // 尾部朝向为 angle + PI
     const tailAngle = roach.angle + Math.PI;
@@ -122,19 +121,18 @@ export function createCockroachMode() {
       const spreadA = tailAngle + (Math.random() - 0.5) * 0.65;
       const spreadD = tailDist + (Math.random() - 0.3) * 14 * roach.scale;
       const sizeBoost = Math.max(0.65, Math.min(1.4, cfg.scale));
-      poops.push({
-        x: roach.x + Math.cos(spreadA) * spreadD,
-        y: roach.y + Math.sin(spreadA) * spreadD,
-        angle: Math.random() * Math.PI,
-        rx: (1.45 + Math.random() * 0.95) * sizeBoost,
-        ry: (0.75 + Math.random() * 0.42) * sizeBoost,
-        age: 0,
-        lifetime: cfg.poopLifetimeSec * (0.9 + Math.random() * 0.2),
-      });
-    }
-
-    while (poops.length > cfg.maxPoops) {
-      poops.shift();
+      world.addPoop(
+        {
+          x: roach.x + Math.cos(spreadA) * spreadD,
+          y: roach.y + Math.sin(spreadA) * spreadD,
+          angle: Math.random() * Math.PI,
+          rx: (1.45 + Math.random() * 0.95) * sizeBoost,
+          ry: (0.75 + Math.random() * 0.42) * sizeBoost,
+          age: 0,
+          lifetime: cfg.poopLifetimeSec * (0.9 + Math.random() * 0.2),
+        },
+        cfg.maxPoops
+      );
     }
   }
 
@@ -214,25 +212,9 @@ export function createCockroachMode() {
 
     clearMess() {
       corpses.length = 0;
-      poops.length = 0;
     },
 
-    update(dt, now, width, height, cfg) {
-      // 更新粑粑与尸体生命周期（即便关闭开关，残留也会自然淡出）
-      for (let i = poops.length - 1; i >= 0; i--) {
-        poops[i].age += dt;
-        // 若用户调小了停留时间，平滑按新上限截断
-        if (poops[i].lifetime > cfg.poopLifetimeSec * 1.2) {
-          poops[i].lifetime = cfg.poopLifetimeSec;
-        }
-        if (poops[i].age >= poops[i].lifetime) {
-          poops.splice(i, 1);
-        }
-      }
-      while (poops.length > cfg.maxPoops) {
-        poops.shift();
-      }
-
+    update(dt, now, width, height, cfg, world) {
       for (let i = corpses.length - 1; i >= 0; i--) {
         corpses[i].age += dt;
         if (corpses[i].lifetime > cfg.corpseLifetimeSec) {
@@ -396,7 +378,7 @@ export function createCockroachMode() {
         if (!roach.entering) {
           roach.poopTimer -= dt;
           if (roach.poopTimer <= 0) {
-            dropPoop(roach, cfg);
+            dropPoop(roach, cfg, world);
             roach.poopTimer = cfg.poopIntervalSec * (0.65 + Math.random() * 0.7);
           }
         }
@@ -404,10 +386,7 @@ export function createCockroachMode() {
     },
 
     render(ctx, now) {
-      // 层级：粑粑 -> 拍扁尸体 -> 活体蟑螂
-      for (const pellet of poops) {
-        drawPoopPellet(ctx, pellet);
-      }
+      // 层级：拍扁尸体 -> 活体蟑螂（粑粑由共享世界层统一绘制在最底层）
       for (const corpse of corpses) {
         drawSquashedCorpse(ctx, corpse, now);
       }

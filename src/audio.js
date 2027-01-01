@@ -77,3 +77,88 @@ export function playSquashSound() {
   squelchGain.connect(ctx.destination);
   squelchSrc.start(now + 0.014);
 }
+
+/**
+ * 硬壳甲虫被点中时的清脆「哒」敲击声
+ */
+export function playShellKnockSound() {
+  const ctx = ensureAudioContext();
+  if (!ctx) return;
+
+  const now = ctx.currentTime;
+  const osc = ctx.createOscillator();
+  const gain = ctx.createGain();
+  osc.type = "triangle";
+  osc.frequency.setValueAtTime(920 + Math.random() * 140, now);
+  osc.frequency.exponentialRampToValueAtTime(340, now + 0.045);
+
+  gain.gain.setValueAtTime(0.24, now);
+  gain.gain.exponentialRampToValueAtTime(0.001, now + 0.052);
+
+  osc.connect(gain);
+  gain.connect(ctx.destination);
+  osc.start(now);
+  osc.stop(now + 0.055);
+}
+
+/**
+ * 鼠标扫飞粪球时的闷弹声
+ */
+export function playBallKickSound() {
+  const ctx = ensureAudioContext();
+  if (!ctx) return;
+
+  const now = ctx.currentTime;
+  const osc = ctx.createOscillator();
+  const gain = ctx.createGain();
+  osc.type = "sine";
+  osc.frequency.setValueAtTime(190, now);
+  osc.frequency.exponentialRampToValueAtTime(68, now + 0.08);
+
+  gain.gain.setValueAtTime(0.22, now);
+  gain.gain.exponentialRampToValueAtTime(0.001, now + 0.085);
+
+  osc.connect(gain);
+  gain.connect(ctx.destination);
+  osc.start(now);
+  osc.stop(now + 0.09);
+}
+
+/**
+ * 点击粪球戳爆炸散时的「噗散」声
+ */
+export function playBallPopSound() {
+  const ctx = ensureAudioContext();
+  if (!ctx) return;
+
+  const now = ctx.currentTime;
+
+  const osc = ctx.createOscillator();
+  const oscGain = ctx.createGain();
+  osc.type = "sine";
+  osc.frequency.setValueAtTime(240, now);
+  osc.frequency.exponentialRampToValueAtTime(55, now + 0.075);
+  oscGain.gain.setValueAtTime(0.26, now);
+  oscGain.gain.exponentialRampToValueAtTime(0.001, now + 0.08);
+  osc.connect(oscGain);
+  oscGain.connect(ctx.destination);
+  osc.start(now);
+  osc.stop(now + 0.085);
+
+  const src = ctx.createBufferSource();
+  src.buffer = createNoiseBuffer(ctx, 0.09);
+  const filter = ctx.createBiquadFilter();
+  filter.type = "bandpass";
+  filter.frequency.setValueAtTime(1400, now);
+  filter.frequency.exponentialRampToValueAtTime(420, now + 0.085);
+  filter.Q.setValueAtTime(1.5, now);
+
+  const nGain = ctx.createGain();
+  nGain.gain.setValueAtTime(0.22, now);
+  nGain.gain.exponentialRampToValueAtTime(0.001, now + 0.088);
+
+  src.connect(filter);
+  filter.connect(nGain);
+  nGain.connect(ctx.destination);
+  src.start(now);
+}

@@ -45,10 +45,43 @@ impl CockroachSettings {
     }
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct DungBeetleSettings {
+    pub enabled: bool,
+    pub max_count: u32,
+    pub scale: f32,
+    pub max_ball_size: f32,
+    pub eat_cockroach_poop: bool,
+    pub sound_enabled: bool,
+}
+
+impl Default for DungBeetleSettings {
+    fn default() -> Self {
+        Self {
+            enabled: true,
+            max_count: 2,
+            scale: 1.0,
+            max_ball_size: 26.0,
+            eat_cockroach_poop: true,
+            sound_enabled: true,
+        }
+    }
+}
+
+impl DungBeetleSettings {
+    pub fn sanitize(&mut self) {
+        self.max_count = self.max_count.clamp(1, 15);
+        self.scale = self.scale.clamp(0.5, 1.8);
+        self.max_ball_size = self.max_ball_size.clamp(16.0, 44.0);
+    }
+}
+
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 pub struct ModesSettings {
     pub cockroach: CockroachSettings,
+    pub dung_beetle: DungBeetleSettings,
     #[serde(flatten)]
     pub extra: serde_json::Map<String, serde_json::Value>,
 }
@@ -63,6 +96,7 @@ pub struct AppSettings {
 impl AppSettings {
     pub fn sanitize(&mut self) {
         self.modes.cockroach.sanitize();
+        self.modes.dung_beetle.sanitize();
     }
 }
 

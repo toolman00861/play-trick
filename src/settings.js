@@ -159,6 +159,59 @@ const MODE_PANELS = {
       )
     );
   },
+
+  dungBeetle(host, cfg) {
+    host.append(
+      createSwitchRow("启用", cfg.enabled, (v) =>
+        patchSettings((s) => {
+          s.modes.dungBeetle.enabled = v;
+        })
+      ),
+      createRangeRow("最多数量", {
+        min: 1,
+        max: 15,
+        step: 1,
+        value: cfg.maxCount,
+        format: (v) => `${v}`,
+        onChange: (v) =>
+          patchSettings((s) => {
+            s.modes.dungBeetle.maxCount = v;
+          }),
+      }),
+      createRangeRow("体型", {
+        min: 0.5,
+        max: 1.8,
+        step: 0.05,
+        value: cfg.scale,
+        format: (v) => `${v.toFixed(2)}x`,
+        onChange: (v) =>
+          patchSettings((s) => {
+            s.modes.dungBeetle.scale = v;
+          }),
+      }),
+      createRangeRow("粪球上限", {
+        min: 16,
+        max: 44,
+        step: 2,
+        value: cfg.maxBallSize,
+        format: (v) => `${v}px`,
+        onChange: (v) =>
+          patchSettings((s) => {
+            s.modes.dungBeetle.maxBallSize = v;
+          }),
+      }),
+      createSwitchRow("收集蟑螂粑粑", cfg.eatCockroachPoop, (v) =>
+        patchSettings((s) => {
+          s.modes.dungBeetle.eatCockroachPoop = v;
+        })
+      ),
+      createSwitchRow("音效", cfg.soundEnabled, (v) =>
+        patchSettings((s) => {
+          s.modes.dungBeetle.soundEnabled = v;
+        })
+      )
+    );
+  },
 };
 
 function renderTabs() {

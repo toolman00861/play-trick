@@ -8,6 +8,7 @@ import {
   openSettings,
 } from "./bridge.js";
 import { DEFAULT_APP_SETTINGS } from "./defaults.js";
+import { drawPoopPellet } from "./modes/cockroach/renderer.js";
 import { MODE_REGISTRY } from "./modes/registry.js";
 
 const canvas = document.getElementById("overlayCanvas");
@@ -19,6 +20,20 @@ let dpr = Math.min(window.devicePixelRatio || 1, 2);
 let appSettings = structuredClone(DEFAULT_APP_SETTINGS);
 
 const activeModes = MODE_REGISTRY.map((entry) => entry.create());
+
+const world = {
+  poops: [],
+  addPoop(pellet, maxPoops = 80) {
+    this.poops.push(pellet);
+    const limit = Math.max(20, maxPoops);
+    while (this.poops.length > limit) {
+      this.poops.shift();
+    }
+  },
+  clearPoops() {
+    this.poops.length = 0;
+  },
+};
 
 function resizeCanvas() {
   width = window.innerWidth;
@@ -42,12 +57,13 @@ function dispatchMouseClick(x, y) {
   for (const mode of activeModes) {
     const modeCfg = appSettings.modes?.[mode.id];
     if (modeCfg) {
-      mode.onMouseClick?.(x, y, modeCfg);
+      mode.onMouseClick?.(x, y, modeCfg, world);
     }
   }
 }
 
 function clearAllMess() {
+  world.clearPoops();
   for (const mode of activeModes) {
     mode.clearMess?.();
   }
@@ -119,12 +135,43 @@ async function init() {
     ctx.clearRect(0, 0, width, height);
 
     if (!appSettings.paused) {
+      const poopLifetime = appSettings.modes?.cockroach?.poopLifetimeSec ?? 13;
+      const maxPoops = Math.max(60, appSettings.modes?.cockroach?.maxPoops ?? 60);
+      for (let i = world.poops.length - 1; i >= 0; i--) {
+        const p = world.poops[i];
+        p.age += dt;
+        if (p.vx || p.vy) {
+          p.x += p.vx * dt;
+          p.y += p.vy * dt;
+          const damp = Math.exp(-8 * dt);
+          p.vx *= damp;
+          p.vy *= damp;
+          if (Math.hypot(p.vx, p.vy) < 4) {
+            p.vx = 0;
+            p.vy = 0;
+          }
+        }
+        if (p.lifetime > poopLifetime * 1.35) {
+          p.lifetime = poopLifetime;
+        }
+        if (p.age >= p.lifetime) {
+          world.poops.splice(i, 1);
+        }
+      }
+      while (world.poops.length > maxPoops) {
+        world.poops.shift();
+      }
+
       for (const mode of activeModes) {
         const modeCfg = appSettings.modes?.[mode.id];
         if (modeCfg) {
-          mode.update?.(dt, now, width, height, modeCfg);
+          mode.update?.(dt, now, width, height, modeCfg, world);
         }
       }
+    }
+
+    for (const pellet of world.poops) {
+      drawPoopPellet(ctx, pellet);
     }
 
     for (const mode of activeModes) {

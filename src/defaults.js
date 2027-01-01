@@ -10,10 +10,20 @@ export const DEFAULT_COCKROACH_SETTINGS = {
   soundEnabled: true,
 };
 
+export const DEFAULT_DUNG_BEETLE_SETTINGS = {
+  enabled: true,
+  maxCount: 2,
+  scale: 1.0,
+  maxBallSize: 26,
+  eatCockroachPoop: true,
+  soundEnabled: true,
+};
+
 export const DEFAULT_APP_SETTINGS = {
   paused: false,
   modes: {
     cockroach: { ...DEFAULT_COCKROACH_SETTINGS },
+    dungBeetle: { ...DEFAULT_DUNG_BEETLE_SETTINGS },
   },
 };
 
@@ -27,6 +37,7 @@ export function sanitizeSettings(raw) {
   const src = raw && typeof raw === "object" ? raw : {};
   const modes = src.modes && typeof src.modes === "object" ? src.modes : {};
   const rc = modes.cockroach && typeof modes.cockroach === "object" ? modes.cockroach : {};
+  const db = modes.dungBeetle && typeof modes.dungBeetle === "object" ? modes.dungBeetle : {};
 
   return {
     paused: Boolean(src.paused),
@@ -42,6 +53,20 @@ export function sanitizeSettings(raw) {
         maxCorpses: Math.round(clamp(rc.maxCorpses, 1, 100, DEFAULT_COCKROACH_SETTINGS.maxCorpses)),
         maxPoops: Math.round(clamp(rc.maxPoops, 1, 200, DEFAULT_COCKROACH_SETTINGS.maxPoops)),
         soundEnabled: rc.soundEnabled !== undefined ? Boolean(rc.soundEnabled) : DEFAULT_COCKROACH_SETTINGS.soundEnabled,
+      },
+      dungBeetle: {
+        enabled: db.enabled !== undefined ? Boolean(db.enabled) : DEFAULT_DUNG_BEETLE_SETTINGS.enabled,
+        maxCount: Math.round(clamp(db.maxCount, 1, 15, DEFAULT_DUNG_BEETLE_SETTINGS.maxCount)),
+        scale: Number(clamp(db.scale, 0.5, 1.8, DEFAULT_DUNG_BEETLE_SETTINGS.scale).toFixed(2)),
+        maxBallSize: Math.round(clamp(db.maxBallSize, 16, 44, DEFAULT_DUNG_BEETLE_SETTINGS.maxBallSize)),
+        eatCockroachPoop:
+          db.eatCockroachPoop !== undefined
+            ? Boolean(db.eatCockroachPoop)
+            : DEFAULT_DUNG_BEETLE_SETTINGS.eatCockroachPoop,
+        soundEnabled:
+          db.soundEnabled !== undefined
+            ? Boolean(db.soundEnabled)
+            : DEFAULT_DUNG_BEETLE_SETTINGS.soundEnabled,
       },
     },
   };

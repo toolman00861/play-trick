@@ -1,6 +1,6 @@
 [package]
 name = "play-trick"
-version = "0.1.0"
+version = "0.2.0"
 description = "Desktop prank overlay app"
 authors = ["Play Trick"]
 edition = "2021"
