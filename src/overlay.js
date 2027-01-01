@@ -1,11 +1,13 @@
 import {
   clearMess,
   getSettings,
+  isElectronEnv,
   isTauriEnv,
   onClearMess,
   onGlobalMouse,
   onSettingsUpdated,
   openSettings,
+  setOverlayInteractive,
 } from "./bridge.js";
 import { DEFAULT_APP_SETTINGS } from "./defaults.js";
 import { drawPoopPellet } from "./modes/cockroach/renderer.js";
@@ -45,11 +47,36 @@ function resizeCanvas() {
   canvas.style.height = `${height}px`;
 }
 
+let lastMouseX = -9999;
+let lastMouseY = -9999;
+let lastInteractive = false;
+
+function updateElectronHitTest() {
+  if (!isElectronEnv()) return;
+  let hit = false;
+  if (!appSettings.paused) {
+    for (const mode of activeModes) {
+      const modeCfg = appSettings.modes?.[mode.id];
+      if (modeCfg && mode.hitTest?.(lastMouseX, lastMouseY, modeCfg)) {
+        hit = true;
+        break;
+      }
+    }
+  }
+  if (hit !== lastInteractive) {
+    lastInteractive = hit;
+    setOverlayInteractive(hit);
+  }
+}
+
 function dispatchMouseMove(x, y) {
+  lastMouseX = x;
+  lastMouseY = y;
   const now = performance.now();
   for (const mode of activeModes) {
     mode.onMouseMove?.(x, y, now);
   }
+  updateElectronHitTest();
 }
 
 function dispatchMouseClick(x, y) {
@@ -91,7 +118,7 @@ async function init() {
     console.error("event listen failed:", err);
   }
 
-  if (isTauriEnv()) {
+  if (isTauriEnv() || isElectronEnv()) {
     await onGlobalMouse((evt) => {
       if (!evt) return;
       const x = evt.nx * width;
@@ -102,6 +129,15 @@ async function init() {
         dispatchMouseClick(x, y);
       }
     });
+
+    if (isElectronEnv()) {
+      canvas.addEventListener("mousedown", (e) => {
+        if (e.button === 0) {
+          dispatchMouseClick(e.clientX, e.clientY);
+          updateElectronHitTest();
+        }
+      });
+    }
   } else {
     // 浏览器直接预览模式：衬淡色背景 + 本地鼠标事件 + 快捷按钮
     document.body.style.background = "#efebe3";
@@ -168,6 +204,7 @@ async function init() {
           mode.update?.(dt, now, width, height, modeCfg, world);
         }
       }
+      updateElectronHitTest();
     }
 
     for (const pellet of world.poops) {

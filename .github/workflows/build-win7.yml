@@ -1,0 +1,33 @@
+name: Build Windows 7 (Electron 22)
+
+on:
+  push:
+    branches: [win7-electron]
+    tags: ["v*-win7"]
+  pull_request:
+    branches: [win7-electron]
+  workflow_dispatch:
+
+jobs:
+  build-win7:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Install dependencies
+        run: npm install
+
+      - name: Build Win7 Electron 22 packages (Portable + NSIS)
+        run: npm run electron:build
+
+      - name: Upload Win7 artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: play-trick-win7-electron22
+          path: dist-electron/*.exe

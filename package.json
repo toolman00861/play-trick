@@ -1,13 +1,18 @@
 {
   "name": "play-trick",
   "version": "0.2.0",
+  "description": "Desktop prank overlay app",
+  "author": "Play Trick",
   "private": true,
   "type": "module",
+  "main": "electron/main.cjs",
   "scripts": {
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
-    "tauri": "tauri"
+    "tauri": "tauri",
+    "electron:dev": "vite build && electron .",
+    "electron:build": "vite build && electron-builder --win --x64"
   },
   "dependencies": {
     "@tauri-apps/api": "^2.2.0",
@@ -16,6 +21,44 @@
   },
   "devDependencies": {
     "@tauri-apps/cli": "^2.2.0",
+    "electron": "22.3.27",
+    "electron-builder": "^24.13.3",
     "vite": "^6.0.0"
+  },
+  "build": {
+    "appId": "com.playtrick.win7",
+    "productName": "Play Trick",
+    "directories": {
+      "output": "dist-electron"
+    },
+    "files": [
+      "dist/**/*",
+      "electron/**/*",
+      "src-tauri/icons/icon.png",
+      "src-tauri/icons/icon.ico",
+      "package.json"
+    ],
+    "win": {
+      "icon": "src-tauri/icons/icon.ico",
+      "signAndEditExecutable": false,
+      "target": [
+        {
+          "target": "portable",
+          "arch": ["x64"]
+        },
+        {
+          "target": "nsis",
+          "arch": ["x64"]
+        }
+      ]
+    },
+    "portable": {
+      "artifactName": "PlayTrick-Win7-portable-${version}.exe"
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "artifactName": "PlayTrick-Win7-setup-${version}.exe"
+    }
   }
 }

@@ -1,10 +1,9 @@
-import { getVersion } from "@tauri-apps/api/app";
-import pkg from "../package.json";
 import {
   clearMess,
+  getAppVersion,
   getAutostart,
   getSettings,
-  isTauriEnv,
+  isDesktopEnv,
   onSettingsUpdated,
   setAutostart,
   updateSettings,
@@ -249,19 +248,15 @@ async function init() {
   renderPanel();
   syncFooter();
 
-  if (isTauriEnv()) {
-    try {
-      const ver = await getVersion();
-      contactInfo.textContent = `v${ver} · 微信：toolman2004`;
-    } catch {
-      contactInfo.textContent = `v${pkg.version} · 微信：toolman2004`;
-    }
+  const ver = await getAppVersion();
+  contactInfo.textContent = `v${ver} · 微信：toolman2004`;
+
+  if (isDesktopEnv()) {
     autostartToggle.checked = await getAutostart();
     autostartToggle.addEventListener("change", async () => {
       autostartToggle.checked = await setAutostart(autostartToggle.checked);
     });
   } else {
-    contactInfo.textContent = `v${pkg.version} · 微信：toolman2004`;
     autostartWrap.style.display = "none";
   }
 

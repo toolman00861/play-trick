@@ -173,6 +173,18 @@ export function createCockroachMode() {
       pointer.lastMoveTime = now;
     },
 
+    hitTest(x, y, cfg) {
+      if (!cfg?.enabled) return false;
+      for (let i = roaches.length - 1; i >= 0; i--) {
+        const r = roaches[i];
+        const hitRadius = Math.max(24, 145 * r.scale) + 18;
+        if (Math.hypot(r.x - x, r.y - y) <= hitRadius) {
+          return true;
+        }
+      }
+      return false;
+    },
+
     onMouseClick(x, y, cfg) {
       if (!cfg.enabled) return;
 

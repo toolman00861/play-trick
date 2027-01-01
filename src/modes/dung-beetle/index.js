@@ -213,6 +213,20 @@ export function createDungBeetleMode() {
       mouse.lastTime = now;
     },
 
+    hitTest(x, y, cfg) {
+      if (!cfg?.enabled) return false;
+      for (let i = beetles.length - 1; i >= 0; i--) {
+        const b = beetles[i];
+        if (b.ball) {
+          const rBall = Math.max(18, b.ball.radius + 8) + 16;
+          if (Math.hypot(b.ball.x - x, b.ball.y - y) <= rBall) return true;
+        }
+        const rBeetle = Math.max(24, 96 * b.scale) + 16;
+        if (Math.hypot(b.x - x, b.y - y) <= rBeetle) return true;
+      }
+      return false;
+    },
+
     onMouseClick(x, y, cfg, world) {
       if (!cfg.enabled) return;
 

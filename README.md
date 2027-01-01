@@ -94,6 +94,18 @@ npm run tauri -- build
 - NSIS 安装包：`src-tauri/target/release/bundle/nsis/`
 - MSI 安装包：`src-tauri/target/release/bundle/msi/`
 
+### Windows 7 兼容版（`win7-electron` 分支）
+
+使用 **Electron 22.3.27**（最后一个官方支持 Win7 的版本）复用同一套前端代码，无需安装 WebView2，开箱即用：
+
+```bash
+# 本地启动 Win7 兼容版预览
+npm run electron:dev
+
+# 打包 Win7 便携版 .exe 与 NSIS 安装包（输出在 dist-electron/）
+npm run electron:build
+```
+
 ## 信息与联系
 
 - 版本：`v0.2.0`
